@@ -1,0 +1,357 @@
+/* ==========================================================================
+   Coach's Film - styles
+   Colors follow the Stokely Flock brand: blue and black, with a dark
+   charcoal page and off-white text (no bright white backgrounds).
+   House rule: no pixel units and no decimal numbers, so the layout scales
+   with the screen. Sizes use rem/em/%/vw/dvh and keywords like "medium".
+   ========================================================================== */
+
+/* ---------- 1. Theme colors and page basics ---------- */
+:root {
+  --bg: #14171b;          /* page background */
+  --panel: #1c2026;       /* toolbox, control panel, help window */
+  --btn: #2a3037;         /* buttons */
+  --btn-active: #3a424b;  /* button while pressed */
+  --text: #e8ebef;        /* off-white text */
+  --blue: #1a74b2;        /* Stokely blue: primary buttons, borders */
+  --blue-deep: #0f4c75;   /* frame-rate message bar */
+  --blue-light: #4aa3e0;  /* headings and the word FLOCK */
+  --black: #0b0b0b;       /* header and video stage */
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  font-size: 100%;
+}
+
+/* The page is a column: header, video stage (fills the space), control panel. */
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* ---------- 2. Header bar (logo, group name, app name) ---------- */
+#top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  min-height: 3rem;
+  padding: 0 1em;
+  gap: 1em;
+  background: var(--black);
+  border-bottom: medium solid var(--blue);
+}
+#brand { display: flex; align-items: center; gap: 1em; }
+/* The logo sits on a white tile so its dark ring stays visible. */
+#logo {
+  height: 2rem;
+  width: auto;
+  background: #ffffff;
+  padding: calc(1em / 5) calc(2em / 5);
+  border-radius: calc(1em / 2);
+}
+#brandname { font-weight: 800; text-transform: uppercase; }
+#brandname b { color: var(--blue-light); font-weight: 800; }
+#appname { font-weight: 800; font-size: 120%; }
+
+/* ---------- 3. Video stage ---------- */
+/* #stage fills the free space. #frame is sized to the video's shape using
+   container query units (cqw/cqh) so the video never gets stretched.
+   JavaScript sets --w and --h to the video's pixel size. */
+#stage {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--black);
+}
+#frame {
+  --w: 16;
+  --h: 9;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: var(--w) / var(--h);
+  width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
+}
+/* #inner holds the video and drawing canvas; JavaScript zooms and pans it. */
+#inner { position: absolute; inset: 0; transform-origin: 0 0; }
+#v, #c { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#c { touch-action: none; cursor: crosshair; }
+
+/* "Choose a video" message shown before a video is loaded. */
+#empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2em;
+  text-align: center;
+  padding: 2em;
+}
+#empty p { margin: 0; font-size: 120%; }
+
+/* ---------- 4. Control panel under the video ---------- */
+#panel {
+  background: var(--panel);
+  padding: 1em;
+  padding-bottom: calc(1em + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+}
+.row { display: flex; flex-wrap: wrap; gap: 1em; align-items: center; justify-content: center; }
+#seek { width: 100%; height: 3rem; }
+#time { text-align: center; font-variant-numeric: tabular-nums; }
+input[type=file] { display: none; }   /* the "Choose video" label acts as the button */
+
+/* Message bar that suggests a detected frame rate. */
+#fpsbar {
+  display: none;
+  background: var(--blue-deep);
+  border-radius: 1em;
+  padding: 1em;
+  gap: 1em;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  text-align: center;
+}
+
+/* ---------- 5. Buttons and dropdowns (shared look) ---------- */
+button, select, label.btn {
+  min-height: 3rem;
+  min-width: 3rem;
+  padding: 0 1em;
+  font-size: 100%;
+  color: var(--text);
+  background: var(--btn);
+  border: none;
+  border-radius: 1em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+button:active { background: var(--btn-active); }
+button.on { background: var(--blue); }          /* the selected tool */
+select { appearance: none; text-align: center; }
+.primary { background: var(--blue); }
+
+/* ---------- 6. Toolbox (floating, draggable window) ---------- */
+#toolbox {
+  position: fixed;
+  left: 1em;
+  top: 5rem;                         /* just below the header */
+  width: 20rem;
+  max-width: 90vw;
+  max-height: calc(100dvh - 6rem);
+  z-index: 8;
+  background: var(--panel);
+  border-radius: 1em;
+  display: flex;
+  flex-direction: column;
+}
+/* Title bar: drag it to move the toolbox. */
+#tbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3rem;
+  padding: 0 1em;
+  gap: 1em;
+  flex: none;
+  cursor: move;
+  touch-action: none;
+}
+#ttoggle, #tname { display: none; }   /* phone-only items, shown in the phone rules below */
+#tcontent {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1em;
+  padding: 0 1em 1em;
+  overflow: auto;
+}
+#tcontent .wide { grid-column: span 2; }
+#tcontent .field { display: flex; flex-direction: column; gap: 1em; }
+
+/* ---------- 7. Number boxes with a dropdown list (Thickness, Spacing) ---------- */
+.combo { position: relative; display: flex; }
+.combo input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 1em;
+  font-size: 100%;
+  color: var(--text);
+  background: var(--btn);
+  border: none;
+  border-radius: 1em 0 0 1em;
+  text-align: center;
+}
+.combo .cbtn {
+  min-width: 3rem;
+  padding: 0;
+  border-radius: 0 1em 1em 0;
+  background: var(--btn-active);
+}
+/* The list of common values; hidden until the arrow is clicked. */
+.clist {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 12rem;
+  z-index: 20;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 1em;
+  padding: 1em;
+  background: var(--black);
+  border-radius: 1em;
+  outline: medium solid var(--blue);
+}
+.combo.right .clist { left: auto; right: 0; }   /* opens toward the left so it stays inside the toolbox */
+.combo.open .clist { display: grid; }
+#tcontent .clist button { min-height: 2rem; min-width: 0; padding: 0; background: var(--btn); }
+
+/* ---------- 8. Help button and help window ---------- */
+#tbar #helpbtn {
+  width: calc(3rem / 2);
+  height: calc(3rem / 2);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin-left: 1em;
+  flex: none;
+  border-radius: 50%;
+  background: var(--blue);
+  font-size: 80%;
+  font-weight: bold;
+  line-height: 1;
+}
+/* Dimmed backdrop; clicking it closes the help window. */
+#helpwrap {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 60%);
+  align-items: center;
+  justify-content: center;
+}
+#helpwrap.open { display: flex; }
+/* The window clips its corners; only the middle part (#helpbody) scrolls. */
+#help {
+  display: flex;
+  flex-direction: column;
+  width: 36rem;
+  max-width: 92vw;
+  max-height: 88dvh;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 1em;
+  outline: medium solid var(--blue);
+}
+#helpbody { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1em calc(3em / 2) 0; }
+#helpfoot { flex: none; padding: 1em calc(3em / 2); }
+#help h2 { margin: 0 0 calc(1em / 2); }
+#help h3 { margin: 1em 0 calc(1em / 4); color: var(--blue-light); }
+#help p, #help li { margin: calc(1em / 4) 0; line-height: 150%; }
+#help ul { margin: 0; padding-left: calc(5em / 4); }
+#help .close { width: 100%; background: var(--blue); }
+
+/* ---------- 9. Zoom window (pop-out from the Box tool) ---------- */
+#zbox {
+  position: fixed;          /* JavaScript sets left, top, width and height */
+  z-index: 10;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--black);
+  border-radius: 1em;
+  outline: medium solid var(--blue);
+}
+#zbar {                      /* title bar: drag to move */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  min-height: 3rem;
+  padding: 0 1em;
+  gap: 1em;
+  background: var(--panel);
+  cursor: move;
+  touch-action: none;
+}
+#zbar .zbtns { display: flex; gap: 1em; }
+#zbar button { min-height: 2rem; min-width: 3rem; padding: 0; }
+#zc { flex: 1; min-height: 0; width: 100%; touch-action: none; cursor: grab; }
+/* Resize handle in the bottom-right corner. */
+#zgrip {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 3rem;
+  height: 3rem;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--blue-light) 50%);
+}
+
+/* ---------- 10. Phones and narrow windows ---------- */
+/* The toolbox becomes a bar at the top with a "Tools" button that opens the
+   full list of tools as a panel over the video. */
+@media (max-width: 60em) {
+  #toolbox {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    flex: none;
+    border-radius: 0;
+  }
+  #tbar { cursor: default; }
+  #ttitle { display: none; }
+  #ttoggle, #tname { display: inline-flex; }
+  #tcontent {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 60dvh;
+    padding-top: 1em;
+    background: var(--panel);
+  }
+  #toolbox.open #tcontent { display: grid; }
+}
+
+/* ---------- 11. Wide screens (PC) ---------- */
+/* Smaller toolbox and controls, and the control panel lays out in rows. */
+@media (min-width: 61em) {
+  #toolbox { width: 16rem; font-size: 80%; }
+  #tbar { min-height: 2rem; padding-top: calc(1em / 2); padding-bottom: calc(1em / 4); }
+  #tcontent { gap: 1em; padding: 0 1em 1em; }
+  #tcontent button, #tcontent select { min-height: 2rem; padding: 0 1em; }
+  .combo input { min-height: 2rem; }
+}
+@media (min-width: 60em) {
+  #panel { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  #seekrow { width: 100%; }
+}
