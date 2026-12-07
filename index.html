@@ -1,8 +1,12 @@
 <!DOCTYPE html>
 <!--
   Coach's Film - page structure only.
-  Styles are in styles.css and the app logic is in app.js.
-  Each element's id is how app.js finds it, so keep ids unchanged.
+  Styles are in styles.css. Scripts load at the bottom, in this order:
+    app.js      main video, drawing, zoom, zoom window, save picture
+    fps.js      frame rate detection (for either video)
+    compare.js  the Video 2 window and Link
+  Each element's id is how the scripts find it, so keep ids unchanged.
+  sw.js is the offline cache (raise its version number whenever a file changes).
 -->
 <html lang="en">
 <head>
@@ -30,14 +34,14 @@
   <h2>How to use Coach's Film</h2>
   <h3>Load a video</h3>
   <ul><li>Click <b>New video</b> or drag a video file onto the page. The video stays on your computer.</li>
-  <li><b>Remove video</b> clears it so you can load another.</li></ul>
+  <li><b>Remove video</b> clears it so you can load another. Your videos are never uploaded; they stay on your computer.</li></ul>
   <h3>Play and step</h3>
   <ul><li><b>Play</b> starts and stops. <b>Speed</b> slows it down (try 0.25x or 0.1x).</li>
-  <li><b>&#9664;&#9664; 1</b> and <b>1 &#9654;&#9654;</b> step back or forward by frames. The <b>Step</b> button sets how many frames per step: 1, 2, 5 or 10.</li>
+  <li><b>&#9664;&#9664; 1</b> and <b>1 &#9654;&#9654;</b> step back or forward by frames. The <b>Step</b> list sets how many frames per step: 1, 2, 5 or 10.</li>
   <li>Drag the seek bar to jump anywhere in the video.</li>
   <li>Keys: <b>,</b> or <b>Left arrow</b> = back, <b>.</b> or <b>Right arrow</b> = forward, <b>Space</b> = play/pause, <b>Z</b> = undo.</li></ul>
   <h3>Frame rate (fps)</h3>
-  <ul><li>Frame stepping is only accurate if the fps matches your video. The app suggests one when you load a video; click Yes to accept it or No to pick it yourself with the <b>fps</b> button.</li>
+  <ul><li>Frame stepping is only accurate if the fps matches your video. The app measures it when you load a video and shows a message: click <b>Use it</b> to accept, or <b>Dismiss</b> and pick the number yourself from the <b>fps</b> list.</li>
   <li>Slow-motion clips (120 or 240 fps) often read as 60. If your phone filmed in slow motion, choose the right number by hand.</li></ul>
   <h3>Drawing tools</h3>
   <ul><li><b>Pen</b>: draw freehand. <b>Line</b>: click and drag for a straight line.</li>
@@ -46,8 +50,14 @@
   <li><b>Thickness</b> (1 to 50) and <b>Spacing</b> (1 to 20, for dashes and dots): type a number or use the &#9662; list.</li>
   <li><b>Undo</b> removes the last mark. <b>Clear</b> removes all marks.</li></ul>
   <h3>Zoom</h3>
-  <ul><li><b>Zoom -</b>, <b>Zoom +</b> and <b>Reset zoom</b>, or use the mouse wheel over the video. Use <b>Move</b> to pan.</li>
+  <ul><li><b>Zoom -</b>, <b>Zoom +</b> and <b>Reset zoom</b>, or use the mouse wheel over the video.</li>
+  <li><b>To move a zoomed picture around:</b> hold the <b>right mouse button</b> and drag, with any tool. This works on the main video, the second video and the zoom window. The <b>Move</b> tool does the same with the left button.</li>
   <li><b>Box</b>: drag a rectangle over the video and a zoom window pops out. Drag its title bar to move it, drag the corner to resize it, use the wheel or its - and + to zoom, and draw on it with Pen or Line. <b>X</b> closes it.</li></ul>
+  <h3>Compare two videos</h3>
+  <ul><li><b>Compare</b> opens the Video 2 window. It looks and works like the zoom window. Drop a video on it, or click it to choose a file. It also checks that video's frame rate, as it does for Video 1.</li>
+  <li><b>Video 1 / Video 2 switch</b> (in the bottom bar, shown while Compare is open; click it to flip between the videos): the controls in the bottom bar (play, step, seek bar, speed, fps, New video, Remove video, the keyboard shortcuts, and Undo and Clear in the toolbox) work on the video the switch is set to. Each video keeps its own speed, fps and step size.</li>
+  <li>In the Video 2 window, pick <b>Box</b> in the toolbox and drag a rectangle: the window reshapes itself to that area and shows exactly it, just like the zoom window. Use <b>+</b> and <b>-</b>, the mouse wheel, or hold the right mouse button and drag to move around. Pen and Line draw on it, and <b>Save</b> saves what it shows. Drag its title bar to move it and its corner to resize it. <b>X</b> closes it.</li>
+  <li><b>Link</b> (next to Remove video, available once both videos are loaded): first step each video to the same moment, for example the release, then turn Link on. From then on the bottom-bar controls move both videos together, and the switch is locked. To change the alignment, turn Link off, step one video, and turn Link on again. Link turns off by itself if you load or remove a video or close the Video 2 window.</li></ul>
   <h3>Save picture</h3>
   <ul><li>Saves the current frame with your drawings as a PNG. If the zoom window is open, it saves the zoomed view (the zoom window's own <b>Save</b> does the same).</li></ul>
   <h3>Toolbox</h3>
@@ -97,6 +107,7 @@
     <button id="undo" title="Remove the last line you drew (Z)">Undo</button>
     <button id="clear" title="Remove all drawings">Clear</button>
     <button id="save" class="wide" title="Save the current frame, with your drawings, as a picture">Save picture</button>
+    <button id="compare" class="wide" title="Open a second video window to compare two throws side by side">Compare</button>
     <button id="mzout" title="Zoom out">Zoom -</button>
     <button id="mzin" title="Zoom in">Zoom +</button>
     <button id="mzreset" class="wide" title="Go back to the full view">Reset zoom</button>
@@ -133,6 +144,30 @@
   </div>
   <canvas id="zc"></canvas>
   <div id="zgrip" title="Drag to resize the zoom window"></div>
+</div>
+
+<!-- Video 2 window: looks and works like the zoom window above, but shows the second video
+     (opened with the Compare button; logic in compare.js). The <video> is hidden and only
+     used as the picture source; what you see is painted on the canvas. -->
+<div id="cbox">
+  <div id="cbar" title="Drag to move the Video 2 window">
+    <span>Video 2</span>
+    <span class="zbtns">
+      <button id="csave" title="Save what this window shows as a picture">Save</button>
+      <button id="czout" title="Zoom out of the Video 2 window">-</button>
+      <button id="czin" title="Zoom in on the Video 2 window">+</button>
+      <button id="cclose" title="Close the Video 2 window">X</button>
+    </span>
+  </div>
+  <video id="cv" playsinline muted></video>
+  <canvas id="cc"></canvas>
+  <!-- Shown until a second video is loaded; a drop target, and a click opens the file picker -->
+  <label id="cempty" title="Click to choose a video, or drop one here">
+    <span>Drop 2nd video here</span>
+    <small>or click to choose a file</small>
+    <input id="file3" type="file" accept="video/*">
+  </label>
+  <div id="cgrip" title="Drag to resize the Video 2 window"></div>
 </div>
 
 <!-- Control panel under the video: frame rate message, seek bar and playback buttons -->
@@ -183,10 +218,25 @@
       <input id="file2" type="file" accept="video/*">
     </label>
     <button id="remove" title="Clear the video and drawings and start over">Remove video</button>
+    <div id="vselbox" title="Choose which video the bottom-bar controls drive. Locked while Link is on">
+      <span id="vseltitle">Control Video</span>
+      <div id="vselctl">
+        <span id="vsel1" class="on">1</span>
+        <span id="vselsw">
+          <input id="vsel" type="checkbox" role="switch" aria-label="Video to control: off is Video 1, on is Video 2">
+          <span class="switch"></span>
+        </span>
+        <span id="vsel2">2</span>
+      </div>
+    </div>
+    <button id="link" disabled title="Lock the main video and the Compare video together so they play, pause, step and seek as one. Line them up first, then turn Link on">Link: Off</button>
   </div>
 </div>
 
-<!-- App logic: loaded last so every element above already exists -->
+<!-- App logic: loaded last so every element above already exists. Order matters:
+     app.js first, then fps.js and compare.js which reuse its helpers. -->
 <script src="app.js"></script>
+<script src="fps.js"></script>
+<script src="compare.js"></script>
 </body>
 </html>

@@ -6,8 +6,8 @@
    Sections (in order):
      1. Setup and shared state
      2. Loading and removing a video
-     3. Frame rate detection
-     4. Playback and frame stepping
+     3. Frame rate detection (lives in fps.js)
+     4. Playback and frame stepping (drives the selected video: Video 1 or Video 2)
      5. Drawing (strokes, canvas, coordinates)
      6. Main view zoom and pan
      7. Pointer handling on the video (draw, pan, pinch, box)
@@ -15,6 +15,9 @@
      9. Zoom window (pop-out)
     10. Save picture
     11. Toolbox, help window and service worker
+
+   Other files: fps.js (frame rate detection) and compare.js (the Video 2 window).
+   They load after this file and reuse its helpers.
 
    Drawing coordinates: every stroke point is stored as two numbers from 0 to 1
    (x across, y down) relative to the VIDEO, not the screen. That way marks stay
@@ -30,6 +33,18 @@ const c = $('c');                      // drawing canvas laid over the video
 const ctx = c.getContext('2d');
 const frame = $('frame');              // box that matches the video's shape
 const stage = $('stage');             // area the frame sits in (receives the mouse wheel)
+const v2 = $('cv');                    // the second video (its window is built in compare.js)
+
+// The two videos share ONE set of bottom-bar controls. "active" says which video the
+// controls drive (chosen with the Video 1 / Video 2 switch). Each video keeps its own
+// frame rate, speed and step size, and the bar shows the selected video's values.
+const players = [
+  { video: v,  fps: '30', speed: '1', stepn: '1' },
+  { video: v2, fps: '30', speed: '1', stepn: '1' },
+];
+let active = 0;                                         // 0 = Video 1 (main), 1 = Video 2
+const av = () => players[active].video;                 // the video the controls drive
+const fpsOf = (i) => parseInt(players[i].fps, 10);      // frame rate chosen for video i
 
 let strokes = [];                      // finished drawings, shared by the main view and zoom window
 let current = null;                    // the stroke being drawn right now, if any
@@ -48,9 +63,11 @@ const clamp01 = (n) => Math.max(0, Math.min(1, n));   // keep a number between 0
 
 /* ---------- 2. Loading and removing a video ---------- */
 
-// Show a chosen file in the player. Ignores anything that is not a video.
-function loadFile(file) {
+// Show a chosen file in a video. toIdx is 0 (Video 1) or 1 (Video 2); if left out, it goes
+// to the video the bottom-bar controls drive. Ignores anything that is not a video.
+function loadFile(file, toIdx) {
   if (!file || !file.type.startsWith('video/')) return;
+  if ((toIdx === undefined ? active : toIdx) === 1) { window.second.load(file); return; }
   if (v.dataset.url) URL.revokeObjectURL(v.dataset.url);   // free the previous video
   const url = URL.createObjectURL(file);                   // a local link; the file is not uploaded
   v.dataset.url = url;
@@ -60,13 +77,15 @@ function loadFile(file) {
   $('empty').style.display = 'none';
   hideFpsBar();
 }
-$('file').onchange = (e) => { loadFile(e.target.files[0]); e.target.value = ''; };
-$('file2').onchange = (e) => { loadFile(e.target.files[0]); e.target.value = ''; };
+$('file').onchange = (e) => { loadFile(e.target.files[0], 0); e.target.value = ''; };   // start screen: always Video 1
+$('file2').onchange = (e) => { loadFile(e.target.files[0]); e.target.value = ''; };      // "New video": the selected video
 
-// Clear the video and all drawings and go back to the start screen.
-$('remove').onclick = () => {
-  collecting = false;
-  pendingDetect = false;
+// "Remove video" clears whichever video the controls drive.
+$('remove').onclick = () => { if (active === 1) window.second.remove(); else removeMain(); };
+
+// Clear Video 1 and all its drawings and go back to the start screen.
+function removeMain() {
+  cancelDetect();
   v.pause();
   if (v.dataset.url) URL.revokeObjectURL(v.dataset.url);
   delete v.dataset.url;
@@ -79,171 +98,83 @@ $('remove').onclick = () => {
   $('empty').style.display = 'flex';
   $('time').textContent = '0:00.00 / 0:00.00   Frame 0';
   $('seek').value = 0;
-};
+}
 
-// Drag and drop a video file anywhere on the page.
+// Drag and drop a video file anywhere on the page (the Video 2 window handles its own drops).
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => {
   e.preventDefault();
-  loadFile(e.dataTransfer.files[0]);
+  loadFile(e.dataTransfer.files[0], 0);
 });
 
 // When the video's details are known: match the frame shape, then check the frame rate.
 v.addEventListener('loadedmetadata', () => {
   frame.style.setProperty('--w', v.videoWidth);
   frame.style.setProperty('--h', v.videoHeight);
-  v.playbackRate = parseFloat($('speed').value);
+  v.playbackRate = parseFloat(players[0].speed);
   v.currentTime = 0;
   sizeCanvas();
   updateTime();
-  detectFps();
+  detectFps(0);
 });
 
 
 /* ---------- 3. Frame rate detection ---------- */
-/* Browsers do not tell us a video's frame rate, so we measure it: play the
-   video briefly and record the time of about 30 shown frames. The typical gap
-   between frames gives the rate, which we match to the closest value in the
-   fps list. Browsers without requestVideoFrameCallback cannot do this, so the
-   user picks the rate by hand. */
-
-let collecting = false;      // currently recording frame times
-let pendingDetect = false;   // waiting for the user to press Play (browser blocked autoplay)
-let samples = [];            // recorded frame times, in seconds
-let autoRun = false;         // true if the check started on its own (so we pause afterwards)
-
-// Show the message bar. If value is given, show a button to apply that rate.
-function showFpsBar(msg, value) {
-  $('fpsmsg').textContent = msg;
-  $('fpsuse').style.display = value ? '' : 'none';
-  if (value) {
-    $('fpsuse').textContent = 'Use ' + value + ' fps';
-    $('fpsuse').dataset.fps = value;
-  }
-  $('fpsbar').style.display = 'flex';
-}
-function hideFpsBar() { $('fpsbar').style.display = 'none'; }
-$('fpsno').onclick = hideFpsBar;
-$('fpsuse').onclick = () => {
-  $('fps').value = $('fpsuse').dataset.fps;
-  updateTime();
-  hideFpsBar();
-};
-
-// Start a measurement for a newly loaded video.
-function detectFps() {
-  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) {
-    showFpsBar('Cannot detect the frame rate in this browser. Pick it from the fps list.', 0);
-    return;
-  }
-  showFpsBar('Checking the frame rate...', 0);
-  v.muted = true;
-  const p = v.play();
-  if (p && p.catch) {
-    // Autoplay was blocked: wait for the user to press Play.
-    p.catch(() => {
-      pendingDetect = true;
-      showFpsBar('Press Play once and I will check the frame rate.', 0);
-    });
-  }
-  startCollect(true);
-}
-
-// Record the time of each frame the browser shows (stops after 30 frames or 3 seconds).
-function startCollect(auto) {
-  collecting = true;
-  autoRun = auto;
-  samples = [];
-  const onFrame = (_now, meta) => {
-    if (!collecting) return;
-    samples.push(meta.mediaTime);
-    if (samples.length >= 30) finishCollect();
-    else v.requestVideoFrameCallback(onFrame);
-  };
-  v.requestVideoFrameCallback(onFrame);
-  const src = v.src;
-  setTimeout(() => {
-    if (collecting && v.src === src && samples.length) finishCollect();
-  }, 3000);
-}
-
-// If the check was waiting for Play, start it now.
-v.addEventListener('play', () => {
-  if (pendingDetect) { pendingDetect = false; startCollect(false); }
-});
-
-// Work out the frame rate from the recorded times and show the result.
-function finishCollect() {
-  collecting = false;
-  if (autoRun) { v.pause(); v.currentTime = 0; }
-
-  // Gaps between frames, ignoring duplicates (zero gaps).
-  const gaps = [];
-  for (let i = 1; i < samples.length; i++) {
-    const g = samples[i] - samples[i - 1];
-    if (g > 0.002) gaps.push(g);
-  }
-  if (gaps.length < 4) {
-    showFpsBar('Could not tell the frame rate. Pick it from the fps list.', 0);
-    return;
-  }
-
-  // Use a smaller-than-average gap (20th percentile) so stalled frames do not skew the result.
-  gaps.sort((a, b) => a - b);
-  const estimate = 1 / gaps[Math.floor(gaps.length * 0.2)];
-
-  // Snap to the closest value in the fps list, if within 4 percent.
-  let best = null;
-  [...$('fps').options].forEach((o) => {
-    const f = parseInt(o.value, 10);
-    const close = Math.abs(f - estimate) / f < 0.04;
-    if (close && (!best || Math.abs(f - estimate) < Math.abs(best - estimate))) best = f;
-  });
-
-  if (!best) {
-    showFpsBar('Measured about ' + Math.round(estimate) + ' fps. Pick the closest one from the fps list.', 0);
-  } else if (best >= 60) {
-    // Slow-motion clips (120 or 240) often read as the screen's refresh rate, so warn.
-    showFpsBar('Looks like ' + best + ' fps. Slow-motion clips (120 or 240) can read as ' + best +
-      ' here, so check your phone camera setting.', best);
-  } else {
-    showFpsBar('Looks like ' + best + ' fps.', best);
-  }
-}
+/* Lives in fps.js (detectFps, showFpsBar, hideFpsBar, cancelDetect). */
 
 
 /* ---------- 4. Playback and frame stepping ---------- */
+/* Everything here acts on av(), the video the Video 1 / Video 2 switch points at.
+   When the two videos are linked (see compare.js), whatever happens to this video
+   is copied to the other one. */
 
-const fps = () => parseInt($('fps').value, 10);          // frame rate chosen in the list
-const stepN = () => parseInt($('stepn').value, 10);      // frames moved per step (1, 2, 5 or 10)
+const fps = () => fpsOf(active);                           // frame rate of the selected video
+const stepN = () => parseInt(players[active].stepn, 10);   // frames moved per step (1, 2, 5 or 10)
 
 $('play').onclick = togglePlay;
+// Play or pause the selected video (Space key and the Play button).
 function togglePlay() {
-  if (!v.src) return;
-  if (v.paused) v.play(); else v.pause();
+  const vid = av();
+  if (!vid.src) return;
+  if (vid.paused) vid.play(); else vid.pause();
 }
-v.addEventListener('play', () => { $('play').textContent = 'Pause'; });
-v.addEventListener('pause', () => { $('play').textContent = 'Play'; updateTime(); });
-v.addEventListener('ended', () => { $('play').textContent = 'Play'; });
 
-$('speed').onchange = () => { v.playbackRate = parseFloat($('speed').value); };
-$('fps').onchange = updateTime;
+// Keep the Play/Pause label and the time display right for the selected video.
+players.forEach((p) => {
+  const vid = p.video;
+  vid.addEventListener('play', () => { if (vid === av()) $('play').textContent = 'Pause'; });
+  vid.addEventListener('pause', () => { if (vid === av()) { $('play').textContent = 'Play'; updateTime(); } });
+  vid.addEventListener('ended', () => { if (vid === av()) $('play').textContent = 'Play'; });
+  vid.addEventListener('timeupdate', () => { if (vid === av()) updateTime(); });
+  vid.addEventListener('seeked', () => { if (vid === av()) updateTime(); });
+});
 
-// Changing the step size updates the labels on the back and forward buttons.
-$('stepn').onchange = () => {
+// Set video i's playback speed (and the speed list, if that video is the selected one).
+function setSpeed(i, value) {
+  players[i].speed = String(value);
+  players[i].video.playbackRate = parseFloat(value);
+  if (i === active) $('speed').value = String(value);
+}
+$('speed').onchange = () => setSpeed(active, $('speed').value);
+$('fps').onchange = () => { players[active].fps = $('fps').value; updateTime(); };
+
+// The back and forward buttons show how many frames one step moves.
+function showStepLabels() {
   $('back').innerHTML = '&#9664;&#9664; ' + stepN();
   $('fwd').innerHTML = stepN() + ' &#9654;&#9654;';
-};
+}
+$('stepn').onchange = () => { players[active].stepn = $('stepn').value; showStepLabels(); };
 
 // Move forward (dir = 1) or back (dir = -1) by the chosen number of frames.
 function step(dir) {
-  if (!v.src || !v.duration) return;
-  v.pause();
+  const vid = av();
+  if (!vid.src || !vid.duration) return;
+  vid.pause();
   const f = fps();
-  const frameNo = Math.floor(v.currentTime * f + 0.0001);       // frame we are on now
+  const frameNo = Math.floor(vid.currentTime * f + 0.0001);     // frame we are on now
   let t = (frameNo + dir * stepN() + 0.5) / f;                  // aim at the MIDDLE of the target frame
-  t = Math.max(0, Math.min(v.duration, t));
-  v.currentTime = t;
+  t = Math.max(0, Math.min(vid.duration, t));
+  vid.currentTime = t;
 }
 $('back').onclick = () => step(-1);
 $('fwd').onclick = () => step(1);
@@ -262,11 +193,10 @@ holdRepeat($('fwd'), 1);
 
 // The seek bar runs from 0 to 1000 across the whole video.
 $('seek').addEventListener('input', () => {
-  if (!v.duration) return;
-  v.currentTime = ($('seek').value / 1000) * v.duration;
+  const vid = av();
+  if (!vid.duration) return;
+  vid.currentTime = ($('seek').value / 1000) * vid.duration;
 });
-v.addEventListener('timeupdate', updateTime);
-v.addEventListener('seeked', updateTime);
 
 // Format seconds as m:ss.ss
 function fmt(t) {
@@ -275,17 +205,39 @@ function fmt(t) {
   return m + ':' + s;
 }
 
-// Refresh the seek bar and the "time / total  Frame n" text.
+// Refresh the seek bar and the "time / total  Frame n" text for the selected video.
 function updateTime() {
-  const d = v.duration || 0;
-  $('seek').value = d ? Math.round((v.currentTime / d) * 1000) : 0;
-  const frameNo = Math.floor(v.currentTime * fps() + 0.0001);
-  $('time').textContent = fmt(v.currentTime) + ' / ' + fmt(d) + '   Frame ' + frameNo;
+  const vid = av();
+  const d = vid.duration || 0;
+  $('seek').value = d ? Math.round((vid.currentTime / d) * 1000) : 0;
+  const frameNo = Math.floor(vid.currentTime * fps() + 0.0001);
+  $('time').textContent = fmt(vid.currentTime) + ' / ' + fmt(d) + '   Frame ' + frameNo;
 }
+
+// Point the bottom-bar controls at Video 1 (i = 0) or Video 2 (i = 1) and show that
+// video's own frame rate, speed, step size, play state and time.
+function setActive(i) {
+  active = i;
+  const p = players[i];
+  $('fps').value = p.fps;
+  $('speed').value = p.speed;
+  $('stepn').value = p.stepn;
+  showStepLabels();
+  $('play').textContent = p.video.paused ? 'Play' : 'Pause';
+  $('vsel').checked = i === 1;
+  $('vsel1').classList.toggle('on', i === 0);
+  $('vsel2').classList.toggle('on', i === 1);
+  updateTime();
+}
+// The Video 1 / Video 2 switch: sliding it, or clicking the 1 or 2, chooses the video
+// that the bottom-bar controls drive. compare.js locks it (disabled) while Link is on.
+$('vsel').addEventListener('change', () => setActive($('vsel').checked ? 1 : 0));   // the switch picks the video
+$('vsel1').onclick = () => { if (!$('vsel').disabled) setActive(0); };    // clicking the 1 or 2 works too
+$('vsel2').onclick = () => { if (!$('vsel').disabled) setActive(1); };
 
 // Keyboard shortcuts: , or left = back, . or right = forward, space = play/pause, Z = undo.
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'SELECT') return;          // let dropdowns use the arrow keys
+  if (e.target.tagName === 'SELECT') return;   // let these use the arrow keys
   if (e.key === ',' || e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
   else if (e.key === '.' || e.key === 'ArrowRight') { step(1); e.preventDefault(); }
   else if (e.key === ' ') { togglePlay(); e.preventDefault(); }
@@ -454,7 +406,8 @@ c.addEventListener('pointerdown', (e) => {
 
   // One pointer: act according to the selected tool.
   const p = pos(e);
-  if (tool === 'move') panning = { x: e.clientX, y: e.clientY, tx: TX, ty: TY };
+  // Move tool, or the right mouse button with any tool, drags the zoomed picture around.
+  if (tool === 'move' || e.button === 2) panning = { x: e.clientX, y: e.clientY, tx: TX, ty: TY };
   else if (tool === 'box') boxDrag = { a: p, b: p };
   else {
     current = newStroke(p);
@@ -512,6 +465,7 @@ function endPointer(e) {
   }
   redraw();
 }
+c.addEventListener('contextmenu', (e) => e.preventDefault());   // right button is used for panning, so no menu
 c.addEventListener('pointerup', endPointer);
 c.addEventListener('pointercancel', endPointer);
 
@@ -545,6 +499,7 @@ function numField(el) {
   return n;
 }
 
+// Close any open Thickness / Spacing dropdown list.
 const closeCombos = () =>
   document.querySelectorAll('.combo.open').forEach((x) => x.classList.remove('open'));
 
@@ -571,10 +526,18 @@ const closeCombos = () =>
 // Clicking anywhere else closes an open list.
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.combo')) closeCombos(); });
 
-// Undo removes the last stroke; Clear removes them all.
-function undo() { strokes.pop(); redraw(); }
+// Undo removes the last stroke; Clear removes them all (on the video the switch is set to).
+function undo() {
+  if (active === 1) { window.second.undo(); return; }      // the toolbox follows the Video 1 / Video 2 switch
+  strokes.pop();
+  redraw();
+}
 $('undo').onclick = undo;
-$('clear').onclick = () => { strokes = []; redraw(); };
+$('clear').onclick = () => {
+  if (active === 1) { window.second.clear(); return; }
+  strokes = [];
+  redraw();
+};
 
 // Choose the active tool and update the buttons and cursors.
 function setTool(t) {
@@ -663,6 +626,7 @@ function renderView(cx, W, H, r) {
   strokes.forEach((s) => drawStrokeOn(cx, s, W, H, r.x, r.y, r.w, r.h));
   if (current) drawStrokeOn(cx, current, W, H, r.x, r.y, r.w, r.h);
 }
+// Paint one frame of the zoom window (only while it is open and a video is loaded).
 function drawZoom() {
   if (!zopen || !v.videoWidth || !zc.width || !zc.height) return;
   renderView(zctx, zc.width, zc.height, zVisible());
@@ -699,6 +663,7 @@ function openZoomBox(r) {
   redraw();
   if (!zlooping) { zlooping = true; requestAnimationFrame(zloop); }
 }
+// Close the zoom window and repaint the main view.
 function closeZoomBox() {
   zopen = false;
   zbox.style.display = 'none';
@@ -770,7 +735,7 @@ $('zout').onclick = () => zoomBoxAt(zc.clientWidth / 2, zc.clientHeight / 2, zs.
       redraw();
       return;
     }
-    if (pts.size === 1 && (tool === 'pen' || tool === 'line')) {
+    if (pts.size === 1 && e.button !== 2 && (tool === 'pen' || tool === 'line')) {   // right button pans instead
       const p = srcPos(e);
       drawing = true;
       current = newStroke(p);
@@ -803,6 +768,7 @@ $('zout').onclick = () => zoomBoxAt(zc.clientWidth / 2, zc.clientHeight / 2, zs.
     }
   });
 
+  // Finger or mouse released: end the drag or pinch.
   const up = (e) => {
     if (!pts.delete(e.pointerId)) return;
     if (pts.size < 2) g = null;
@@ -812,6 +778,7 @@ $('zout').onclick = () => zoomBoxAt(zc.clientWidth / 2, zc.clientHeight / 2, zs.
       redraw();
     }
   };
+  zc.addEventListener('contextmenu', (e) => e.preventDefault());   // right button is used for panning, so no menu
   zc.addEventListener('pointerup', up);
   zc.addEventListener('pointercancel', up);
 
@@ -847,7 +814,7 @@ function savePicture(zoomed) {
   // File name shows the time and frame, e.g. swing-0m01s-frame-30.png
   const t = v.currentTime;
   const name = 'swing-' + Math.floor(t / 60) + 'm' + String(Math.floor(t % 60)).padStart(2, '0') +
-    's-frame-' + Math.floor(t * fps() + 0.0001) + (zoomed ? '-zoom' : '') + '.png';
+    's-frame-' + Math.floor(t * fpsOf(0) + 0.0001) + (zoomed ? '-zoom' : '') + '.png';
 
   out.toBlob((blob) => {
     if (!blob) return;
