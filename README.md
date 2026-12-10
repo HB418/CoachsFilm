@@ -1,6 +1,6 @@
-# Coach's Film
+# FAR Frames
 
-A video review tool for the Stokely Flock disc golf group: slow motion, frame stepping,
+FAR (Form Analysis Review) Frames is a video review tool for disc golfers: slow motion, frame stepping,
 drawing, zoom, and a second video window for comparing two throws side by side.
 Everything runs in the browser. Videos are never uploaded; they stay on the user's computer.
 
@@ -32,7 +32,7 @@ Scripts are plain classic scripts that share global names, so the load order mat
 ## Publishing (GitHub Pages)
 
 Upload every file in this folder to the repository root (publish from `main`, `/ (root)`).
-Whenever any file changes, raise the version number in `sw.js` (`coachsfilm-vN`), otherwise browsers keep serving the old cached copy.
+Whenever any file changes, raise the version number in `sw.js` (`farframes-vN`), otherwise browsers keep serving the old cached copy.
 To refresh a stuck browser: Ctrl+Shift+R.
 
 ## Not built yet

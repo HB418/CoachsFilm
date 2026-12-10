@@ -1,4 +1,4 @@
-const CACHE = 'coachsfilm-v29';
+const CACHE = 'farframes-v32';
 const FILES = ['./', './index.html', './styles.css', './app.js', './fps.js', './compare.js', './manifest.json', './icon-192.png', './icon-512.png', './logo.png'];
 
 self.addEventListener('install', (e) => {

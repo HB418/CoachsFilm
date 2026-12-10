@@ -1,5 +1,5 @@
 /* ============================================================================
-   Coach's Film - app logic
+   FAR Frames - app logic
    A video review tool: slow motion, frame stepping, drawing and zoom.
    Everything runs in the browser; videos never leave the user's computer.
 

@@ -1,5 +1,5 @@
 /* ============================================================================
-   Coach's Film - Video 2 window (compare)
+   FAR Frames - Video 2 window (compare)
    A floating window that looks and works like the zoom window, but shows a
    SECOND video, so two throws can be viewed side by side. It is loaded after
    app.js and reuses its shared pieces: $, tool, setTool, players, active,

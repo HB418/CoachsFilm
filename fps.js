@@ -1,5 +1,5 @@
 /* ============================================================================
-   Coach's Film - frame rate detection
+   FAR Frames - frame rate detection
    Browsers do not tell us a video's frame rate, so we measure it: play the
    video briefly and record the time of about 30 shown frames. The typical gap
    between frames gives the rate, which we match to the closest value in the

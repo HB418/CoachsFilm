@@ -1,25 +1,29 @@
 /* ==========================================================================
-   Coach's Film - styles
-   Colors follow the Stokely Flock brand: blue and black, with a dark
-   charcoal page and off-white text (no bright white backgrounds).
+   FAR Frames - styles
+   Colors come from the logo: dark navy surfaces with gold accents and
+   off-white text (no bright white backgrounds).
    House rule: no pixel units and no decimal numbers, so the layout scales
    with the screen. Sizes use rem/em/%/vw/dvh and keywords like "medium".
    ========================================================================== */
 
 /* ---------- 1. Theme colors and page basics ---------- */
 :root {
-  --bg: #14171b;          /* page background */
-  --panel: #1c2026;       /* toolbox, control panel, help window */
-  --btn: #2a3037;         /* buttons */
-  --btn-active: #3a424b;  /* button while pressed */
-  --text: #e8ebef;        /* off-white text */
-  --blue: #1a74b2;        /* Stokely blue: primary buttons, borders */
-  --blue-deep: #0f4c75;   /* frame-rate message bar */
-  --blue-light: #4aa3e0;  /* headings and the word FLOCK */
-  --black: #0b0b0b;       /* header and video stage */
+  --bg: #0d1422;            /* page background (very dark navy) */
+  --panel: #141f35;         /* toolbox, control panel, help window */
+  --btn: #223657;           /* buttons */
+  --btn-active: #2f4a78;    /* button while pressed */
+  --text: #eef0f5;          /* off-white text */
+  --accent: #d4b978;        /* gold from the logo: selected buttons, borders */
+  --accent-deep: #1c3a6b;   /* navy blue: frame-rate message bar, switch track */
+  --accent-light: #e6cf94;  /* light gold: headings and the word FRAMES */
+  --ink: #0b1220;           /* dark text used on gold backgrounds */
+  --black: #070b14;         /* header and video stage */
 }
 
 * { box-sizing: border-box; }
+
+/* Seek bar and other built-in controls use the gold accent instead of the browser's default blue. */
+:root { accent-color: var(--accent); }
 
 html, body {
   margin: 0;
@@ -38,30 +42,30 @@ body {
   height: 100dvh;
 }
 
-/* ---------- 2. Header bar (logo, group name, app name) ---------- */
+/* ---------- 2. Header bar (logo, app name, what FAR stands for) ---------- */
 #top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex: none;
-  min-height: 3rem;
+  min-height: 5.5rem;
   padding: 0 1em;
   gap: 1em;
   background: var(--black);
-  border-bottom: medium solid var(--blue);
+  border-bottom: medium solid var(--accent);
 }
 #brand { display: flex; align-items: center; gap: 1em; }
-/* The logo sits on a white tile so its dark ring stays visible. */
+/* The logo is a round disc with a transparent background. A gold ring around it keeps the dark
+   navy disc from sinking into the dark header. */
 #logo {
-  height: 2rem;
+  height: 4.5rem;
   width: auto;
-  background: #ffffff;
-  padding: calc(1em / 5) calc(2em / 5);
-  border-radius: calc(1em / 2);
+  border: medium solid var(--accent);
+  border-radius: 50%;
 }
-#brandname { font-weight: 800; text-transform: uppercase; }
-#brandname b { color: var(--blue-light); font-weight: 800; }
-#appname { font-weight: 800; font-size: 120%; }
+#brandname { font-weight: 800; font-size: 140%; text-transform: uppercase; }
+#brandname b { color: var(--accent-light); font-weight: 800; }
+#appname { font-weight: 800; font-size: 130%; }
 
 /* ---------- 3. Video stage ---------- */
 /* #stage fills the free space. #frame is sized to the video's shape using
@@ -120,7 +124,7 @@ input[type=file] { display: none; }   /* the "Choose video" label acts as the bu
 /* Message bar that suggests a detected frame rate. */
 #fpsbar {
   display: none;
-  background: var(--blue-deep);
+  background: var(--accent-deep);
   border-radius: 1em;
   padding: 1em;
   gap: 1em;
@@ -147,9 +151,9 @@ button, select, label.btn {
 }
 button:active { background: var(--btn-active); }
 button:disabled { opacity: 50%; cursor: not-allowed; }   /* e.g. Link before both videos are loaded */
-button.on { background: var(--blue); }          /* the selected tool */
+button.on { background: var(--accent); color: var(--ink); }   /* the selected tool (dark text on gold) */
 select { appearance: none; text-align: center; }
-.primary { background: var(--blue); }
+.primary { background: var(--accent); color: var(--ink); }
 
 /* ---------- 6. Toolbox (floating, draggable window) ---------- */
 #toolbox {
@@ -222,7 +226,7 @@ select { appearance: none; text-align: center; }
   padding: 1em;
   background: var(--black);
   border-radius: 1em;
-  outline: medium solid var(--blue);
+  outline: medium solid var(--accent);
 }
 .combo.right .clist { left: auto; right: 0; }   /* opens toward the left so it stays inside the toolbox */
 .combo.open .clist { display: grid; }
@@ -238,7 +242,8 @@ select { appearance: none; text-align: center; }
   margin-left: 1em;
   flex: none;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--accent);
+  color: var(--ink);
   font-size: 80%;
   font-weight: bold;
   line-height: 1;
@@ -265,15 +270,15 @@ select { appearance: none; text-align: center; }
   background: var(--panel);
   color: var(--text);
   border-radius: 1em;
-  outline: medium solid var(--blue);
+  outline: medium solid var(--accent);
 }
 #helpbody { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1em calc(3em / 2) 0; }
 #helpfoot { flex: none; padding: 1em calc(3em / 2); }
 #help h2 { margin: 0 0 calc(1em / 2); }
-#help h3 { margin: 1em 0 calc(1em / 4); color: var(--blue-light); }
+#help h3 { margin: 1em 0 calc(1em / 4); color: var(--accent-light); }
 #help p, #help li { margin: calc(1em / 4) 0; line-height: 150%; }
 #help ul { margin: 0; padding-left: calc(5em / 4); }
-#help .close { width: 100%; background: var(--blue); }
+#help .close { width: 100%; background: var(--accent); color: var(--ink); }
 
 /* ---------- 9. Zoom window (pop-out from the Box tool) ---------- */
 #zbox, #cbox {
@@ -284,7 +289,7 @@ select { appearance: none; text-align: center; }
   overflow: hidden;
   background: var(--black);
   border-radius: 1em;
-  outline: medium solid var(--blue);
+  outline: medium solid var(--accent);
 }
 #zbar, #cbar {               /* title bar: drag to move */
   display: flex;
@@ -310,7 +315,7 @@ select { appearance: none; text-align: center; }
   height: 3rem;
   touch-action: none;
   cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 50%, var(--blue-light) 50%);
+  background: linear-gradient(135deg, transparent 50%, var(--accent-light) 50%);
 }
 
 /* ---------- 9b. Video 2 window ---------- */
@@ -331,12 +336,12 @@ select { appearance: none; text-align: center; }
   justify-content: center;
   gap: 1em;
   text-align: center;
-  border: medium dashed var(--blue-light);
+  border: medium dashed var(--accent-light);
   border-radius: 1em;
   cursor: pointer;
 }
 #cempty span { font-size: 120%; font-weight: bold; }
-#cempty.over { background: var(--blue-deep); }       /* a file is being dragged over it */
+#cempty.over { background: var(--accent-deep); }       /* a file is being dragged over it */
 
 /* ---------- 9c. Video 1 / Video 2 switch (bottom bar) ---------- */
 #vselbox { display: none; flex-direction: column; align-items: center; gap: 0.25em; }
@@ -345,12 +350,12 @@ select { appearance: none; text-align: center; }
 #vselctl { display: flex; align-items: center; gap: 0.6em; }
 #vsel1, #vsel2 { cursor: pointer; }
 #vselsw { position: relative; display: flex; }
-#vselctl .on { color: var(--blue-light); font-weight: bold; }
+#vselctl .on { color: var(--accent-light); font-weight: bold; }
 #vsel { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.switch { pointer-events: none; width: 3rem; height: 1.5rem; border-radius: 1rem; background: var(--blue-deep); position: relative; }
+.switch { pointer-events: none; width: 3rem; height: 1.5rem; border-radius: 1rem; background: var(--accent-deep); position: relative; }
 .switch::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; transition: left 0.15s; }
 #vsel:checked + .switch::after { left: 1.7rem; }
-#vsel:focus-visible + .switch { outline: 0.15rem solid var(--blue-light); }
+#vsel:focus-visible + .switch { outline: 0.15rem solid var(--accent-light); }
 #vsel:disabled, #vsel:disabled + .switch { cursor: not-allowed; }
 #vselbox:has(#vsel:disabled) { opacity: 50%; }
 input:disabled { opacity: 50%; }
